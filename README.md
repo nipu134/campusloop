@@ -4,8 +4,7 @@ Campus lab equipment lending system: register users, manage equipment stock,
 borrow and return items, calculate role-based late fines, send notifications and
 view a summary dashboard. Built for CSE 3206 (Software Engineering Sessional), RUET.
 
-Stack: Python 3, Flask, SQLite, pytest, Selenium, GitHub Actions, OpenAPI/Swagger.
-
+Stack: Python 3.11, Flask, SQLite, pytest, Selenium, GitHub Actions, OpenAPI/Swagger.
 ## Modules
 1. Users (student / teacher / researcher)
 2. Equipment inventory
