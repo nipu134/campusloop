@@ -203,7 +203,14 @@ class EquipmentService:
             return self.db.query(
                 "SELECT * FROM equipment WHERE category = ? ORDER BY id", (category,))
         return self.db.query("SELECT * FROM equipment ORDER BY id")
+    
+    def search(self, text):
+        text = _text(text, "search text")
+        return self.db.query(
+            "SELECT * FROM equipment WHERE LOWER(name) LIKE ? ORDER BY id",
+            (f"%{text.lower()}%",))
 
+    
 
 # ------------------------------------------------ Module: loans and fines
 class LoanService:
