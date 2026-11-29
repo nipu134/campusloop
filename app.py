@@ -80,6 +80,9 @@ def create_app(db_path=None, today=None, notifier_factory=None):
     # ---- equipment
     @app.get("/api/equipment")
     def list_equipment():
+        q = request.args.get("q")
+        if q:
+            return jsonify(facade.equipment.search(q))
         return jsonify(facade.equipment.list_all(request.args.get("category")))
 
     @app.post("/api/equipment")
