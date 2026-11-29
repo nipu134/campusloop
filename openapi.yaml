@@ -1,0 +1,229 @@
+openapi: 3.0.3
+info:
+  title: CampusLoop API
+  version: 1.0.0
+  description: Campus lab equipment lending, fines and notifications.
+paths:
+  /health:
+    get:
+      summary: Health check
+      responses:
+        "200": {description: OK}
+  /api/users:
+    get:
+      summary: List users
+      responses:
+        "200":
+          description: Users
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: "#/components/schemas/User"}}
+    post:
+      summary: Register a user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UserInput"}
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/User"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "409": {$ref: "#/components/responses/Conflict"}
+  /api/users/{user_id}:
+    get:
+      summary: Get one user
+      parameters: [{$ref: "#/components/parameters/UserId"}]
+      responses:
+        "200":
+          description: User
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/User"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/users/{user_id}/notifications:
+    get:
+      summary: Notifications sent to a user
+      parameters: [{$ref: "#/components/parameters/UserId"}]
+      responses:
+        "200":
+          description: Notifications
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: "#/components/schemas/Notification"}}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/equipment:
+    get:
+      summary: List equipment
+      parameters:
+        - {name: category, in: query, required: false, schema: {type: string}}
+      responses:
+        "200":
+          description: Equipment
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: "#/components/schemas/Equipment"}}
+    post:
+      summary: Add equipment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/EquipmentInput"}
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Equipment"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+  /api/equipment/{equipment_id}:
+    get:
+      summary: Get one equipment item
+      parameters:
+        - {name: equipment_id, in: path, required: true, schema: {type: integer}}
+      responses:
+        "200":
+          description: Equipment
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Equipment"}
+        "404": {$ref: "#/components/responses/NotFound"}
+  /api/loans:
+    get:
+      summary: List loans
+      parameters:
+        - {name: status, in: query, required: false, schema: {type: string, enum: [active, overdue, returned]}}
+      responses:
+        "200":
+          description: Loans
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: "#/components/schemas/Loan"}}
+        "400": {$ref: "#/components/responses/BadRequest"}
+    post:
+      summary: Borrow equipment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/LoanInput"}
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Loan"}
+        "400": {$ref: "#/components/responses/BadRequest"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+  /api/loans/{loan_id}/return:
+    post:
+      summary: Return equipment (fine is calculated by role policy)
+      parameters:
+        - {name: loan_id, in: path, required: true, schema: {type: integer}}
+      responses:
+        "200":
+          description: Returned
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Loan"}
+        "404": {$ref: "#/components/responses/NotFound"}
+        "409": {$ref: "#/components/responses/Conflict"}
+  /api/reports/summary:
+    get:
+      summary: Dashboard summary
+      responses:
+        "200":
+          description: Summary
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Summary"}
+components:
+  parameters:
+    UserId: {name: user_id, in: path, required: true, schema: {type: integer}}
+  responses:
+    BadRequest:
+      description: Validation error
+      content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}
+    NotFound:
+      description: Not found
+      content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}
+    Conflict:
+      description: Business rule violated
+      content: {application/json: {schema: {$ref: "#/components/schemas/Error"}}}
+  schemas:
+    Error:
+      type: object
+      properties: {error: {type: string}}
+    UserInput:
+      type: object
+      required: [name, email, role]
+      properties:
+        name: {type: string}
+        email: {type: string}
+        role: {type: string, enum: [student, teacher, researcher]}
+        phone: {type: string}
+    User:
+      allOf:
+        - {$ref: "#/components/schemas/UserInput"}
+        - type: object
+          properties: {id: {type: integer}}
+    EquipmentInput:
+      type: object
+      required: [name, category, quantity]
+      properties:
+        name: {type: string}
+        category: {type: string}
+        quantity: {type: integer, minimum: 1}
+    Equipment:
+      type: object
+      properties:
+        id: {type: integer}
+        name: {type: string}
+        category: {type: string}
+        total_qty: {type: integer}
+        available_qty: {type: integer}
+    LoanInput:
+      type: object
+      required: [user_id, equipment_id, days]
+      properties:
+        user_id: {type: integer}
+        equipment_id: {type: integer}
+        days: {type: integer, minimum: 1}
+    Loan:
+      type: object
+      properties:
+        id: {type: integer}
+        user_id: {type: integer}
+        user_name: {type: string}
+        equipment_id: {type: integer}
+        equipment_name: {type: string}
+        borrowed_on: {type: string, format: date}
+        due_on: {type: string, format: date}
+        returned_on: {type: string, format: date, nullable: true}
+        fine: {type: number}
+    Notification:
+      type: object
+      properties:
+        id: {type: integer}
+        user_id: {type: integer}
+        channel: {type: string, enum: [email, sms, in_app]}
+        message: {type: string}
+        created_on: {type: string, format: date}
+    Summary:
+      type: object
+      properties:
+        users: {type: integer}
+        equipment_types: {type: integer}
+        active_loans: {type: integer}
+        overdue_loans: {type: integer}
+        total_fines: {type: number}
+        top_equipment:
+          type: array
+          items:
+            type: object
+            properties: {name: {type: string}, times: {type: integer}}

@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CampusLoop - Lab Equipment Lending</title>
+<style>
+  :root { --bg:#f5f7fa; --card:#fff; --text:#1c2733; --muted:#5b6b7b; --accent:#1f6feb; --ok:#1a7f37; --err:#cf222e; --line:#d8dee4; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0f1720; --card:#17212c; --text:#e6edf3; --muted:#9aa9b8; --accent:#4c9aff; --ok:#3fb950; --err:#ff7b72; --line:#2b3947; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, Segoe UI, sans-serif; background:var(--bg); color:var(--text); }
+  header { padding:18px 24px; border-bottom:1px solid var(--line); background:var(--card); }
+  header h1 { margin:0; font-size:1.3rem; }
+  header p { margin:4px 0 0; color:var(--muted); font-size:.9rem; }
+  main { max-width:1100px; margin:0 auto; padding:20px; display:grid; gap:16px; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  section.wide { grid-column:1/-1; }
+  h2 { margin:0 0 12px; font-size:1rem; }
+  label { display:block; font-size:.8rem; color:var(--muted); margin:8px 0 3px; }
+  input, select { width:100%; padding:8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--text); }
+  button { margin-top:12px; padding:8px 14px; border:0; border-radius:6px; background:var(--accent); color:#fff; cursor:pointer; }
+  button.small { margin:0; padding:4px 10px; font-size:.8rem; }
+  table { width:100%; border-collapse:collapse; font-size:.88rem; }
+  th, td { text-align:left; padding:7px 6px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:600; }
+  #msg { min-height:1.4em; font-size:.9rem; margin-bottom:8px; }
+  #msg.ok { color:var(--ok); } #msg.err { color:var(--err); }
+  .stats { display:flex; flex-wrap:wrap; gap:10px; }
+  .stat { flex:1; min-width:110px; padding:10px; border:1px solid var(--line); border-radius:8px; }
+  .stat b { display:block; font-size:1.4rem; }
+  .stat span { color:var(--muted); font-size:.78rem; }
+</style>
+</head>
+<body>
+<header>
+  <h1>CampusLoop</h1>
+  <p>Campus lab equipment lending, fines and notifications. <a href="/docs">API docs</a></p>
+</header>
+<main>
+  <section class="wide"><div id="msg" role="status"></div><div class="stats" id="summary"></div></section>
+
+  <section>
+    <h2>Register user</h2>
+    <label for="user-name">Name</label><input id="user-name">
+    <label for="user-email">Email</label><input id="user-email" type="email">
+    <label for="user-phone">Phone (optional)</label><input id="user-phone">
+    <label for="user-role">Role</label>
+    <select id="user-role"><option>student</option><option>teacher</option><option>researcher</option></select>
+    <button id="add-user-btn">Add user</button>
+  </section>
+
+  <section>
+    <h2>Add equipment</h2>
+    <label for="eq-name">Name</label><input id="eq-name">
+    <label for="eq-category">Category</label><input id="eq-category">
+    <label for="eq-qty">Quantity</label><input id="eq-qty" type="number" min="1" value="1">
+    <button id="add-eq-btn">Add equipment</button>
+  </section>
+
+  <section>
+    <h2>Borrow equipment</h2>
+    <label for="loan-user">User</label><select id="loan-user"></select>
+    <label for="loan-equipment">Equipment</label><select id="loan-equipment"></select>
+    <label for="loan-days">Days</label><input id="loan-days" type="number" min="1" value="3">
+    <button id="borrow-btn">Borrow</button>
+  </section>
+
+  <section class="wide">
+    <h2>Loans</h2>
+    <table>
+      <thead><tr><th>#</th><th>User</th><th>Equipment</th><th>Due</th><th>Returned</th><th>Fine (BDT)</th><th></th></tr></thead>
+      <tbody id="loans-body"></tbody>
+    </table>
+  </section>
+
+  <section class="wide">
+    <h2>Stock</h2>
+    <table>
+      <thead><tr><th>#</th><th>Name</th><th>Category</th><th>Available</th><th>Total</th></tr></thead>
+      <tbody id="stock-body"></tbody>
+    </table>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+
+async function api(path, options = {}) {
+  const res = await fetch(path, { headers: { "Content-Type": "application/json" }, ...options });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Request failed");
+  return data;
+}
+
+function say(text, ok = true) {
+  const m = $("msg");
+  m.textContent = text;
+  m.className = ok ? "ok" : "err";
+}
+
+function cell(tr, text) {
+  const td = document.createElement("td");
+  td.textContent = text;
+  tr.appendChild(td);
+  return td;
+}
+
+function fillSelect(select, items, label) {
+  select.replaceChildren();
+  for (const item of items) {
+    const o = document.createElement("option");
+    o.value = item.id;
+    o.textContent = label(item);
+    select.appendChild(o);
+  }
+}
+
+async function refresh() {
+  const [users, equipment, loans, summary] = await Promise.all([
+    api("/api/users"), api("/api/equipment"), api("/api/loans"), api("/api/reports/summary"),
+  ]);
+  fillSelect($("loan-user"), users, (u) => `${u.name} (${u.role})`);
+  fillSelect($("loan-equipment"), equipment, (e) => `${e.name} [${e.available_qty} left]`);
+
+  const lb = $("loans-body");
+  lb.replaceChildren();
+  for (const l of loans) {
+    const tr = document.createElement("tr");
+    cell(tr, l.id); cell(tr, l.user_name); cell(tr, l.equipment_name);
+    cell(tr, l.due_on); cell(tr, l.returned_on || "-"); cell(tr, l.fine);
+    const td = document.createElement("td");
+    if (!l.returned_on) {
+      const b = document.createElement("button");
+      b.textContent = "Return"; b.className = "small return-btn";
+      b.addEventListener("click", () => act(() => api(`/api/loans/${l.id}/return`, { method: "POST" }), "Returned."));
+      td.appendChild(b);
+    }
+    tr.appendChild(td);
+    lb.appendChild(tr);
+  }
+
+  const sb = $("stock-body");
+  sb.replaceChildren();
+  for (const e of equipment) {
+    const tr = document.createElement("tr");
+    cell(tr, e.id); cell(tr, e.name); cell(tr, e.category); cell(tr, e.available_qty); cell(tr, e.total_qty);
+    sb.appendChild(tr);
+  }
+
+  const s = $("summary");
+  s.replaceChildren();
+  const stats = [["Users", summary.users], ["Equipment types", summary.equipment_types],
+    ["Active loans", summary.active_loans], ["Overdue", summary.overdue_loans],
+    ["Fines (BDT)", summary.total_fines]];
+  for (const [label, value] of stats) {
+    const d = document.createElement("div");
+    d.className = "stat";
+    const b = document.createElement("b"); b.textContent = value;
+    const sp = document.createElement("span"); sp.textContent = label;
+    d.append(b, sp);
+    s.appendChild(d);
+  }
+}
+
+async function act(fn, okText) {
+  try { await fn(); say(okText); await refresh(); }
+  catch (e) { say(e.message, false); }
+}
+
+$("add-user-btn").addEventListener("click", () => act(() => api("/api/users", {
+  method: "POST",
+  body: JSON.stringify({ name: $("user-name").value, email: $("user-email").value,
+                         phone: $("user-phone").value, role: $("user-role").value }),
+}), "User added."));
+
+$("add-eq-btn").addEventListener("click", () => act(() => api("/api/equipment", {
+  method: "POST",
+  body: JSON.stringify({ name: $("eq-name").value, category: $("eq-category").value,
+                         quantity: parseInt($("eq-qty").value, 10) }),
+}), "Equipment added."));
+
+$("borrow-btn").addEventListener("click", () => act(() => api("/api/loans", {
+  method: "POST",
+  body: JSON.stringify({ user_id: parseInt($("loan-user").value, 10),
+                         equipment_id: parseInt($("loan-equipment").value, 10),
+                         days: parseInt($("loan-days").value, 10) }),
+}), "Borrowed."));
+
+refresh().catch((e) => say(e.message, false));
+</script>
+</body>
+</html>
