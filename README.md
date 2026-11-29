@@ -94,3 +94,6 @@ See `docs/git-workflow.md` (branch names, commit style, PR rules).
 Add a fine policy: subclass `FinePolicy` and register it in `_POLICIES`.
 Add a notification channel: subclass `Notifier` and add it to `NotifierFactory._registry`.
 Add a reaction to an event: `bus.subscribe("loan.created", handler)`.
+## Running tests
+
+pytest -q
