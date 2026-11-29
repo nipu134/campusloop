@@ -59,7 +59,7 @@ paths:
     get:
       summary: List equipment
       parameters:
-        - {name: category, in: query, required: false, schema: {type: string}}
+        - {name: q, in: query, required: false, description: Search text matched against equipment name, schema: {type: string}}
       responses:
         "200":
           description: Equipment
